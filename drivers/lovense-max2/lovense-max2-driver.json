@@ -1,0 +1,164 @@
+{
+    "name": "lovense-max2-driver",
+    "display_name": "Lovense Max2 Driver",
+    "version": "0.1.0",
+    "sdk_version": "1.1.0",
+    "type": "ble_driver",
+    "description": "BLE driver for Lovense Max 2: speed-linked vibration and pneumatic intensity",
+    "author": "M-T Fan THX-1138",
+    "license": "MIT",
+    "platforms": [
+        "eom3k ~> 2.1.0"
+    ],
+    "permissions": [
+        "ble:write"
+    ],
+    "match": {
+        "ble_name_prefix": "LVS-Max"
+    },
+    "config": {
+        "max_level": {
+            "type": "int",
+            "default": 20,
+            "min": 0,
+            "max": 20
+        },
+        "air_max": {
+            "type": "int",
+            "default": 3,
+            "min": 0,
+            "max": 3
+        }
+    },
+    "functions": {
+        "map_speed": {
+            "args": [
+                "arg"
+            ],
+            "actions": [
+                {
+                    "get_config": "max_level"
+                },
+                {
+                    "mul": [
+                        "$arg",
+                        "$_"
+                    ]
+                },
+                {
+                    "div": [
+                        "$_",
+                        255
+                    ]
+                },
+                {
+                    "round": "$_"
+                },
+                {
+                    "return": "$_"
+                }
+            ]
+        },
+        "map_air_level": {
+            "args": [
+                "arg"
+            ],
+            "actions": [
+                {
+                    "get_config": "air_max"
+                },
+                {
+                    "mul": [
+                        "$arg",
+                        "$_"
+                    ]
+                },
+                {
+                    "div": [
+                        "$_",
+                        255
+                    ]
+                },
+                {
+                    "round": "$_"
+                },
+                {
+                    "return": "$_"
+                }
+            ]
+        }
+    },
+    "events": {
+        "connect": {
+            "vars": [],
+            "actions": [
+                {
+                    "log": "lovense-max-2: connected"
+                },
+                {
+                    "ble_write": "Battery;"
+                },
+                {
+                    "ble_write": "Vibrate:0;"
+                },
+                {
+                    "ble_write": "Air:Level:0;"
+                }
+            ]
+        },
+        "disconnect": {
+            "vars": [],
+            "actions": [
+                {
+                    "log": "lovense-max-2: disconnected"
+                }
+            ]
+        },
+        "speed_change": {
+            "vars": [],
+            "actions": [
+                {
+                    "set": "$speed"
+                },
+                {
+                    "@map_speed": "$_"
+                },
+                {
+                    "to_string": "$_"
+                },
+                {
+                    "concat": [
+                        "Vibrate:",
+                        "$_",
+                        ";"
+                    ]
+                },
+                {
+                    "ble_write": "$_"
+                },
+                {
+                    "set": "$speed"
+                },
+                {
+                    "@map_air_level": "$_"
+                },
+                {
+                    "to_string": "$_"
+                },
+                {
+                    "concat": [
+                        "Air:Level:",
+                        "$_",
+                        ";"
+                    ]
+                },
+                {
+                    "ble_write": "$_"
+                }
+            ],
+            "args": [
+                "speed"
+            ]
+        }
+    }
+}
