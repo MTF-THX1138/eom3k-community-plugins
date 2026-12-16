@@ -4,6 +4,15 @@ Independent community plugins for the **Edge-o-Matic 3000** running firmware **v
 
 These are not affiliated with or endorsed by Maus-Tec Electronics.
 
+## About the files in this repository
+
+- The `.mtp` files are the original source.
+- The `.json` files shown here are **pretty-printed** so they are easy to read in the browser.
+- The downloadable release zips contain the **minified** `plugin.json` that the Edge-o-Matic 3000 requires.  
+  (The device’s JSON parser has a tight token limit; the minified version is the one that loads reliably.)
+
+Always install plugins from the [Releases](https://github.com/mtf-thx1138/eom3k-community-plugins/releases) page, not by copying the pretty-printed JSON directly onto the device.
+
 ## Installation (all plugins)
 
 1. Download the desired `.zip` from the [Releases](https://github.com/mtf-thx1138/eom3k-community-plugins/releases) page.
@@ -22,17 +31,17 @@ Bluetooth device drivers (`@type "ble_driver"`).
 
 | Plugin | Version | Notes |
 |--------|---------|-------|
-| Lovense Gush 2M | — | BLE driver for Lovense Gush 2 |
+| Lovense Gush 2M | 1.0.0 | BLE driver for Lovense Gush 2 |
 | Lovense Max 2 | 0.1.0 | BLE driver for Lovense Max 2 |
 
 ## Features
 
 Session behavior and automation plugins (`@type "feature"`).
 
-| Plugin | Version | Notes |
-|--------|---------|-------|
-| Random Deny-Permit-Ruin-POT Suite | 0.1.6 | Four style editions (Hydraulic, Dominant, Empathic, Impersonal) |
-| Random Edge-Permit-POT Routine | 0.2.0 | Edge → Permit → Post-orgasm routine |
+| Plugin | Version | Notes | User guide |
+|--------|---------|-------|------------|
+| Random Deny-Permit-Ruin-POT Suite | 0.1.6 | Four style editions (Hydraulic, Dominant, Empathic, Impersonal) | [PDF](features/random-deny-permit-ruin-pot-suite-v0.1.6/Random_Deny-Permit-Ruin-POT_Suite_User_Guide.pdf) |
+| Random Edge-Permit-POT Routine | 0.2.0 | Edge → Permit → Post-orgasm routine | [PDF](features/random-edge-permit-pot-routine-v0.2.0/Random_Edge-Permit-POT_Routine_User_Guide_v0.2.0.pdf) |
 
 ---
 
