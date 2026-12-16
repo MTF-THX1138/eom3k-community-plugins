@@ -1,0 +1,270 @@
+# Random Deny-Permit-Ruin-POT Suite for EOM3K
+#
+# Randomized edging session with a weighted four-way outcome drawn when the
+# denial timer expires:
+#
+#   POT    — edge, then permit release with a timed POT oscillation.
+#   Deny   — no release. The motor stays off and the session ends.
+#   Ruin   — release is granted, then taken away on orgasm.
+#   Permit — release is granted with a shared hold and ramp-down.
+#
+# Source for v0.1.6 (Dominant edition).
+# Detection Armed is forced off at session start and restored off at end.
+# Detection is armed only at the permit transition. Original arousal threshold
+# is captured and restored at session end.
+#
+# Author: M-T Fan THX-1138
+# License: MIT
+#
+defplugin RandomDenyPermitRuinPotSuite do
+  @display_name "Random Deny-Permit-Ruin-POT Suite"
+  @version      "0.1.6"
+  @sdk_version  "1.1.0"
+  @type         "feature"
+  @description  "Four weighted outcomes with shared permit hold and timed completion."
+  @author       "M-T Fan THX-1138"
+  @license      "MIT"
+  @platforms    ["EOM3K"]
+  @permissions  ["motor:read", "motor:write", "arousal:read", "arousal:write", "ui:led", "ui:lock", "ui:notify", "syscfg:write"]
+
+  config do
+    # Enable Random DPRT Suite
+    bool enabled = false
+    # Deny Weight
+    int weight_b = 0, min: 0, max: 5
+    # Permit Weight
+    int weight_d = 0, min: 0, max: 5
+    # Ruin Weight
+    int weight_c = 0, min: 0, max: 5
+    # POT Weight
+    int weight_a = 1, min: 0, max: 5
+    # Min Denial Time (mins)
+    int minimum_minutes = 25, min: 1, max: 180
+    # Max Added Denial Time (mins)
+    int maximum_additional_minutes = 25, min: 0, max: 180
+    # Motor Speed to Permit Release
+    int permit_speed = 165, min: 1, max: 255
+    # Motor Speed for Permit Hold
+    int final_pot_hold_speed = 195, min: 1, max: 255
+    # Set Final Arousal Threshold
+    int final_arousal_threshold = 600, min: 10, max: 2000
+    # Min Motor Speed for POT Oscillation
+    int pot_min_speed = 205, min: 1, max: 255
+    # Max Motor Speed for POT Oscillation
+    int pot_max_speed = 230, min: 1, max: 255
+    # Duration of Final POT Oscillation (secs)
+    int post_orgasm_seconds = 18, min: 1, max: 300
+    # Duration of Final Motor Ramp-Down (secs)
+    int ramp_down_seconds = 12, min: 1, max: 300
+  end
+
+  globals do
+    # 0 = idle, 1 = denial timer, 2 = permit ramp, 3 = permit hold,
+    # 4 = ramp-down, 5 = POT oscillation, 6 = permit hold (ramp done),
+    # 7 = begin ramp-down, 8 = deny wait, 9 = session end wait, 10 = draw outcome
+    int state = 0
+    int phase_start_ms = 0
+    int target_edging_ms = 0
+    int oscillation_start_ms = 0
+    int oscillation_entry_speed = 0
+    int oscillation_entry_ms = 0
+    int ramp_down_start_ms = 0
+    int ramp_down_start_speed = 0
+    # 0 = Deny, 1 = Ruin, 2 = POT, 3 = Permit
+    int selected_outcome = 0
+    int original_arousal_threshold = 0
+  end
+
+  on :mode_set with mode do
+    if mode == 0 do
+      $selected_outcome = 0
+      $state = 0
+    end
+    if mode == 1 do
+      if config.enabled do
+        if $state == 0 do
+          $selected_outcome = 0
+          $state = 1
+          $target_edging_ms = (config.minimum_minutes + random(0, config.maximum_additional_minutes)) * 60000
+          $phase_start_ms = millis()
+          $original_arousal_threshold = get_arousal_threshold()
+          set_system_config("od_detection_armed", "false")
+          notify("Build For Me, You Must Earn Your Release")
+        end
+      end
+    end
+  end
+
+  on :orgasm_start do
+    if $selected_outcome == 1 do
+      if $state == 2 or $state == 6 do
+        set_motor_speed(0)
+        $phase_start_ms = millis()
+        $state = 9
+        set_led_color(255, 0, 0)
+        notify("Bad Boys Forgo Their Measure of Pleasure")
+      end
+    end
+    if $state == 2 or $state == 6 do
+      set_motor_speed(config.final_pot_hold_speed)
+      $phase_start_ms = millis()
+      $state = 3
+      set_led_color(0, 255, 255)
+      notify("Spurt It All Out, I Want Every Last Drop")
+    end
+  end
+
+  on :tick do
+    int held_ms
+    int speed
+    int cycle_ms
+
+    if $state == 1 do
+      if (millis() - $phase_start_ms) >= $target_edging_ms do
+        $state = 10
+      end
+    end
+
+    if $state == 10 do
+      held_ms = config.weight_a + config.weight_b + config.weight_c
+      cycle_ms = held_ms + config.weight_d
+      speed = 0
+      if cycle_ms > 0 do
+        speed = random(1, cycle_ms)
+      end
+      $selected_outcome = 2
+      if speed > config.weight_a do
+        $selected_outcome = 0
+      end
+      if speed > config.weight_a + config.weight_b do
+        $selected_outcome = 1
+      end
+      if speed > held_ms do
+        $selected_outcome = 3
+      end
+      if $selected_outcome == 0 do
+        $state = 8
+        set_led_color(255, 0, 0)
+        $phase_start_ms = millis()
+        request_motor_control()
+        set_motor_speed(0)
+      else
+        $state = 2
+        $phase_start_ms = millis()
+        set_system_config("od_detection_armed", "true")
+        set_arousal_threshold(config.final_arousal_threshold)
+        request_motor_control()
+        set_motor_speed(0)
+        set_led_color(0, 255, 0)
+        notify("Take Your Finish, This Load is All Mine")
+      end
+    end
+
+    if $state == 8 do
+      if (millis() - $phase_start_ms) >= 1100 do
+        set_motor_speed(0)
+        notify("Only Good Boys Get Relief, Stay Frustrated")
+        $phase_start_ms = millis()
+        $state = 9
+      end
+    end
+
+    if $state == 9 do
+      if (millis() - $phase_start_ms) >= 8000 do
+        set_motor_speed(0)
+        release_motor_control()
+        unlock_controls()
+        if $original_arousal_threshold > 0 do
+          set_arousal_threshold($original_arousal_threshold)
+          $original_arousal_threshold = 0
+        end
+        set_system_config("od_detection_armed", "false")
+        set_led_color(0, 0, 255)
+        notify("We’re Done Here, Replenish Big for Me")
+        $state = 0
+      end
+    end
+
+    if $state == 2 do
+      held_ms = millis() - $phase_start_ms
+      if held_ms >= 5000 do
+        set_motor_speed(config.permit_speed)
+        $state = 6
+        notify("You’re Full Enough, Now Spray Your Seed")
+      else
+        speed = (held_ms * config.permit_speed) / 5000
+        set_motor_speed(speed)
+      end
+    end
+
+    if $state == 3 do
+      if (millis() - $phase_start_ms) >= 12000 do
+        if $selected_outcome == 2 do
+          $oscillation_entry_speed = get_motor_speed()
+          $oscillation_entry_ms = millis()
+          $oscillation_start_ms = $oscillation_entry_ms + 500
+          $state = 5
+          set_led_color(255, 0, 0)
+          notify("It’s Not Yours to Keep, That Spunk is Mine")
+        else
+          $state = 7
+        end
+      end
+    end
+
+    if $state == 5 do
+      cycle_ms = 0
+      if millis() < $oscillation_start_ms do
+        held_ms = millis() - $oscillation_entry_ms
+        speed = $oscillation_entry_speed + ((config.pot_min_speed - $oscillation_entry_speed) * held_ms) / 500
+      else
+        cycle_ms = millis() - $oscillation_start_ms
+        if cycle_ms >= 1000 do
+          $oscillation_start_ms = millis()
+          cycle_ms = 0
+        end
+        if cycle_ms < 500 do
+          speed = config.pot_min_speed + (cycle_ms * (config.pot_max_speed - config.pot_min_speed)) / 500
+        else
+          speed = config.pot_max_speed - ((cycle_ms - 500) * (config.pot_max_speed - config.pot_min_speed)) / 500
+        end
+      end
+      set_motor_speed(speed)
+      held_ms = config.post_orgasm_seconds * 1000
+      if (millis() - $oscillation_entry_ms) >= held_ms do
+        $state = 7
+      end
+    end
+
+    if $state == 7 do
+      $ramp_down_start_speed = get_motor_speed()
+      $ramp_down_start_ms = millis()
+      $state = 4
+      set_led_color(255, 255, 0)
+      notify("Resistance is Futile, I’m Pumping You Dry")
+    end
+
+    if $state == 4 do
+      held_ms = millis() - $ramp_down_start_ms
+      if held_ms >= config.ramp_down_seconds * 1000 do
+        set_motor_speed(0)
+        release_motor_control()
+        unlock_controls()
+        if $original_arousal_threshold > 0 do
+          set_arousal_threshold($original_arousal_threshold)
+          $original_arousal_threshold = 0
+        end
+        set_system_config("od_detection_armed", "false")
+        set_led_color(0, 0, 255)
+        notify("We’re Done Here, Replenish Big for Me")
+        $state = 0
+      else
+        speed = $ramp_down_start_speed - ($ramp_down_start_speed * held_ms) / (config.ramp_down_seconds * 1000)
+        if speed < 0 do
+          speed = 0
+        end
+        set_motor_speed(speed)
+      end
+    end
+  end
+end
