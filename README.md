@@ -45,7 +45,7 @@ Session behavior and automation plugins (`@type "feature"`).
 | Plugin | Version | Notes | User guide |
 |--------|---------|-------|------------|
 | Random Deny-Permit-Ruin-POT Suite | 0.1.6 | Four style editions (Hydraulic, Dominant, Empathic, Impersonal) | [PDF](features/random-deny-permit-ruin-pot-suite-v0.1.6/Random_Deny-Permit-Ruin-POT_Suite_User_Guide.pdf) |
-| Random Edge-Permit-POT Routine | 0.2.0 | Edge → Permit → Post-orgasm routine | [PDF](features/random-edge-permit-pot-routine-v0.2.0/Random_Edge-Permit-POT_Routine_User_Guide_v0.2.0.pdf) |
+| Random Edge-Permit-POT Routine | 0.2.0 | Edge → Permit → POT routine | [PDF](features/random-edge-permit-pot-routine-v0.2.0/Random_Edge-Permit-POT_Routine_User_Guide_v0.2.0.pdf) |
 
 ---
 
