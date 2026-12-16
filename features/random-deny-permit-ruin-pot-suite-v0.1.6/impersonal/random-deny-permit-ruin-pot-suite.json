@@ -1,0 +1,1295 @@
+{
+    "name": "random-deny-permit-ruin-pot-suite",
+    "display_name": "Random Deny-Permit-Ruin-POT Suite",
+    "version": "0.1.6",
+    "sdk_version": "1.1.0",
+    "type": "feature",
+    "description": "Four weighted outcomes with shared permit hold and timed completion.",
+    "author": "M-T Fan THX-1138",
+    "license": "MIT",
+    "platforms": [
+        "EOM3K"
+    ],
+    "permissions": [
+        "motor:read",
+        "motor:write",
+        "arousal:read",
+        "arousal:write",
+        "ui:led",
+        "ui:lock",
+        "ui:notify",
+        "syscfg:write"
+    ],
+    "config": {
+        "enabled": {
+            "type": "bool",
+            "default": false,
+            "label": "Enable Random DPRT Suite"
+        },
+        "weight_b": {
+            "type": "int",
+            "default": 0,
+            "label": "Deny Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_d": {
+            "type": "int",
+            "default": 0,
+            "label": "Permit Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_c": {
+            "type": "int",
+            "default": 0,
+            "label": "Ruin Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_a": {
+            "type": "int",
+            "default": 1,
+            "label": "POT Weight",
+            "min": 0,
+            "max": 5
+        },
+        "minimum_minutes": {
+            "type": "int",
+            "default": 25,
+            "label": "Min Denial Time (mins)",
+            "min": 1,
+            "max": 180
+        },
+        "maximum_additional_minutes": {
+            "type": "int",
+            "default": 25,
+            "label": "Max Added Denial Time (mins)",
+            "min": 0,
+            "max": 180
+        },
+        "permit_speed": {
+            "type": "int",
+            "default": 165,
+            "label": "Motor Speed to Permit Release",
+            "min": 1,
+            "max": 255
+        },
+        "final_pot_hold_speed": {
+            "type": "int",
+            "default": 195,
+            "label": "Motor Speed for Permit Hold",
+            "min": 1,
+            "max": 255
+        },
+        "final_arousal_threshold": {
+            "type": "int",
+            "default": 600,
+            "label": "Set Final Arousal Threshold",
+            "min": 10,
+            "max": 2000
+        },
+        "pot_min_speed": {
+            "type": "int",
+            "default": 205,
+            "label": "Min Motor Speed for POT Oscillation",
+            "min": 1,
+            "max": 255
+        },
+        "pot_max_speed": {
+            "type": "int",
+            "default": 230,
+            "label": "Max Motor Speed for POT Oscillation",
+            "min": 1,
+            "max": 255
+        },
+        "post_orgasm_seconds": {
+            "type": "int",
+            "default": 18,
+            "label": "Duration of Final POT Oscillation (secs)",
+            "min": 1,
+            "max": 300
+        },
+        "ramp_down_seconds": {
+            "type": "int",
+            "default": 12,
+            "label": "Duration of Final Motor Ramp-Down (secs)",
+            "min": 1,
+            "max": 300
+        }
+    },
+    "variables": {
+        "state": 0,
+        "phase_start_ms": 0,
+        "target_edging_ms": 0,
+        "oscillation_start_ms": 0,
+        "oscillation_entry_speed": 0,
+        "oscillation_entry_ms": 0,
+        "ramp_down_start_ms": 0,
+        "ramp_down_start_speed": 0,
+        "selected_outcome": 0,
+        "original_arousal_threshold": 0
+    },
+    "events": {
+        "mode_set": {
+            "vars": [
+                "__t0"
+            ],
+            "actions": [
+                {
+                    "if": {
+                        "eq": [
+                            "$mode",
+                            0
+                        ],
+                        "then": [
+                            {
+                                "set": [
+                                    "$selected_outcome",
+                                    0
+                                ]
+                            },
+                            {
+                                "set": [
+                                    "$state",
+                                    0
+                                ]
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$mode",
+                            1
+                        ],
+                        "then": [
+                            {
+                                "get_config": "enabled",
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "neq": [
+                                        "$__t0",
+                                        0
+                                    ],
+                                    "then": [
+                                        {
+                                            "if": {
+                                                "eq": [
+                                                    "$state",
+                                                    0
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "set": [
+                                                            "$selected_outcome",
+                                                            0
+                                                        ]
+                                                    },
+                                                    {
+                                                        "set": [
+                                                            "$state",
+                                                            1
+                                                        ]
+                                                    },
+                                                    {
+                                                        "get_config": "minimum_minutes",
+                                                        "to": "$__t0"
+                                                    },
+                                                    {
+                                                        "get_config": "maximum_additional_minutes"
+                                                    },
+                                                    {
+                                                        "random": [
+                                                            0,
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "add": [
+                                                            "$__t0",
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "mul": [
+                                                            "$_",
+                                                            60000
+                                                        ],
+                                                        "to": "$target_edging_ms"
+                                                    },
+                                                    {
+                                                        "millis": [],
+                                                        "to": "$phase_start_ms"
+                                                    },
+                                                    {
+                                                        "get_arousal_threshold": [],
+                                                        "to": "$original_arousal_threshold"
+                                                    },
+                                                    {
+                                                        "set_system_config": [
+                                                            "od_detection_armed",
+                                                            "false"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "notify": "Session Started - Release Forbidden!"
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "args": [
+                "mode"
+            ]
+        },
+        "orgasm_start": {
+            "vars": [],
+            "actions": [
+                {
+                    "if": {
+                        "eq": [
+                            "$selected_outcome",
+                            1
+                        ],
+                        "then": [
+                            {
+                                "if": {
+                                    "any": [
+                                        {
+                                            "eq": [
+                                                "$state",
+                                                2
+                                            ]
+                                        },
+                                        {
+                                            "eq": [
+                                                "$state",
+                                                6
+                                            ]
+                                        }
+                                    ],
+                                    "then": [
+                                        {
+                                            "set_motor_speed": 0
+                                        },
+                                        {
+                                            "millis": [],
+                                            "to": "$phase_start_ms"
+                                        },
+                                        {
+                                            "set": [
+                                                "$state",
+                                                9
+                                            ]
+                                        },
+                                        {
+                                            "set_led_color": [
+                                                255,
+                                                0,
+                                                0
+                                            ]
+                                        },
+                                        {
+                                            "notify": "Release Confirmed - Pleasure Withheld!"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "any": [
+                            {
+                                "eq": [
+                                    "$state",
+                                    2
+                                ]
+                            },
+                            {
+                                "eq": [
+                                    "$state",
+                                    6
+                                ]
+                            }
+                        ],
+                        "then": [
+                            {
+                                "get_config": "final_pot_hold_speed"
+                            },
+                            {
+                                "set_motor_speed": "$_"
+                            },
+                            {
+                                "millis": [],
+                                "to": "$phase_start_ms"
+                            },
+                            {
+                                "set": [
+                                    "$state",
+                                    3
+                                ]
+                            },
+                            {
+                                "set_led_color": [
+                                    0,
+                                    255,
+                                    255
+                                ]
+                            },
+                            {
+                                "notify": "Release Confirmed - Good Boy!"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "tick": {
+            "vars": [
+                "held_ms",
+                "speed",
+                "cycle_ms",
+                "__t0",
+                "__t1",
+                "__t2"
+            ],
+            "actions": [
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            1
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$phase_start_ms"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$__t0",
+                                        "$target_edging_ms"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$state",
+                                                10
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            10
+                        ],
+                        "then": [
+                            {
+                                "get_config": "weight_a",
+                                "to": "$__t1"
+                            },
+                            {
+                                "get_config": "weight_b"
+                            },
+                            {
+                                "add": [
+                                    "$__t1",
+                                    "$_"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "get_config": "weight_c"
+                            },
+                            {
+                                "add": [
+                                    "$__t0",
+                                    "$_"
+                                ],
+                                "to": "$held_ms"
+                            },
+                            {
+                                "get_config": "weight_d"
+                            },
+                            {
+                                "add": [
+                                    "$held_ms",
+                                    "$_"
+                                ],
+                                "to": "$cycle_ms"
+                            },
+                            {
+                                "set": [
+                                    "$speed",
+                                    0
+                                ]
+                            },
+                            {
+                                "if": {
+                                    "gt": [
+                                        "$cycle_ms",
+                                        0
+                                    ],
+                                    "then": [
+                                        {
+                                            "random": [
+                                                1,
+                                                "$cycle_ms"
+                                            ],
+                                            "to": "$speed"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "set": [
+                                    "$selected_outcome",
+                                    2
+                                ]
+                            },
+                            {
+                                "get_config": "weight_a",
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gt": [
+                                        "$speed",
+                                        "$__t0"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$selected_outcome",
+                                                0
+                                            ]
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "get_config": "weight_a",
+                                "to": "$__t1"
+                            },
+                            {
+                                "get_config": "weight_b"
+                            },
+                            {
+                                "add": [
+                                    "$__t1",
+                                    "$_"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gt": [
+                                        "$speed",
+                                        "$__t0"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$selected_outcome",
+                                                1
+                                            ]
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "if": {
+                                    "gt": [
+                                        "$speed",
+                                        "$held_ms"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$selected_outcome",
+                                                3
+                                            ]
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "if": {
+                                    "eq": [
+                                        "$selected_outcome",
+                                        0
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$state",
+                                                8
+                                            ]
+                                        },
+                                        {
+                                            "set_led_color": [
+                                                255,
+                                                0,
+                                                0
+                                            ]
+                                        },
+                                        {
+                                            "millis": [],
+                                            "to": "$phase_start_ms"
+                                        },
+                                        {
+                                            "request_motor_control": []
+                                        },
+                                        {
+                                            "set_motor_speed": 0
+                                        }
+                                    ],
+                                    "else": [
+                                        {
+                                            "set": [
+                                                "$state",
+                                                2
+                                            ]
+                                        },
+                                        {
+                                            "millis": [],
+                                            "to": "$phase_start_ms"
+                                        },
+                                        {
+                                            "set_system_config": [
+                                                "od_detection_armed",
+                                                "true"
+                                            ]
+                                        },
+                                        {
+                                            "get_config": "final_arousal_threshold"
+                                        },
+                                        {
+                                            "set_arousal_threshold": "$_"
+                                        },
+                                        {
+                                            "request_motor_control": []
+                                        },
+                                        {
+                                            "set_motor_speed": 0
+                                        },
+                                        {
+                                            "set_led_color": [
+                                                0,
+                                                255,
+                                                0
+                                            ]
+                                        },
+                                        {
+                                            "notify": "Release Granted - Unleash That Load!"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            8
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$phase_start_ms"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$__t0",
+                                        1100
+                                    ],
+                                    "then": [
+                                        {
+                                            "set_motor_speed": 0
+                                        },
+                                        {
+                                            "notify": "Release Denied - Save It for Later!"
+                                        },
+                                        {
+                                            "millis": [],
+                                            "to": "$phase_start_ms"
+                                        },
+                                        {
+                                            "set": [
+                                                "$state",
+                                                9
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            9
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$phase_start_ms"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$__t0",
+                                        8000
+                                    ],
+                                    "then": [
+                                        {
+                                            "set_motor_speed": 0
+                                        },
+                                        {
+                                            "release_motor_control": []
+                                        },
+                                        {
+                                            "unlock_controls": []
+                                        },
+                                        {
+                                            "if": {
+                                                "gt": [
+                                                    "$original_arousal_threshold",
+                                                    0
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "set_arousal_threshold": "$original_arousal_threshold"
+                                                    },
+                                                    {
+                                                        "set": [
+                                                            "$original_arousal_threshold",
+                                                            0
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "set_system_config": [
+                                                "od_detection_armed",
+                                                "false"
+                                            ]
+                                        },
+                                        {
+                                            "set_led_color": [
+                                                0,
+                                                0,
+                                                255
+                                            ]
+                                        },
+                                        {
+                                            "notify": "Session Ended - Cum Back Soon!"
+                                        },
+                                        {
+                                            "set": [
+                                                "$state",
+                                                0
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            2
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$phase_start_ms"
+                                ],
+                                "to": "$held_ms"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$held_ms",
+                                        5000
+                                    ],
+                                    "then": [
+                                        {
+                                            "get_config": "permit_speed"
+                                        },
+                                        {
+                                            "set_motor_speed": "$_"
+                                        },
+                                        {
+                                            "set": [
+                                                "$state",
+                                                6
+                                            ]
+                                        },
+                                        {
+                                            "notify": "Release Imminent - Spray That Spunk!"
+                                        }
+                                    ],
+                                    "else": [
+                                        {
+                                            "get_config": "permit_speed"
+                                        },
+                                        {
+                                            "mul": [
+                                                "$held_ms",
+                                                "$_"
+                                            ]
+                                        },
+                                        {
+                                            "div": [
+                                                "$_",
+                                                5000
+                                            ],
+                                            "to": "$speed"
+                                        },
+                                        {
+                                            "set_motor_speed": "$speed"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            3
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$phase_start_ms"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$__t0",
+                                        12000
+                                    ],
+                                    "then": [
+                                        {
+                                            "if": {
+                                                "eq": [
+                                                    "$selected_outcome",
+                                                    2
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "get_motor_speed": [],
+                                                        "to": "$oscillation_entry_speed"
+                                                    },
+                                                    {
+                                                        "millis": [],
+                                                        "to": "$oscillation_entry_ms"
+                                                    },
+                                                    {
+                                                        "add": [
+                                                            "$oscillation_entry_ms",
+                                                            500
+                                                        ],
+                                                        "to": "$oscillation_start_ms"
+                                                    },
+                                                    {
+                                                        "set": [
+                                                            "$state",
+                                                            5
+                                                        ]
+                                                    },
+                                                    {
+                                                        "set_led_color": [
+                                                            255,
+                                                            0,
+                                                            0
+                                                        ]
+                                                    },
+                                                    {
+                                                        "notify": "That\u2019s Not All - Empty Those Balls!"
+                                                    }
+                                                ],
+                                                "else": [
+                                                    {
+                                                        "set": [
+                                                            "$state",
+                                                            7
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            5
+                        ],
+                        "then": [
+                            {
+                                "set": [
+                                    "$cycle_ms",
+                                    0
+                                ]
+                            },
+                            {
+                                "millis": [],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "lt": [
+                                        "$__t0",
+                                        "$oscillation_start_ms"
+                                    ],
+                                    "then": [
+                                        {
+                                            "millis": []
+                                        },
+                                        {
+                                            "sub": [
+                                                "$_",
+                                                "$oscillation_entry_ms"
+                                            ],
+                                            "to": "$held_ms"
+                                        },
+                                        {
+                                            "get_config": "pot_min_speed"
+                                        },
+                                        {
+                                            "sub": [
+                                                "$_",
+                                                "$oscillation_entry_speed"
+                                            ]
+                                        },
+                                        {
+                                            "mul": [
+                                                "$_",
+                                                "$held_ms"
+                                            ]
+                                        },
+                                        {
+                                            "div": [
+                                                "$_",
+                                                500
+                                            ]
+                                        },
+                                        {
+                                            "add": [
+                                                "$oscillation_entry_speed",
+                                                "$_"
+                                            ],
+                                            "to": "$speed"
+                                        }
+                                    ],
+                                    "else": [
+                                        {
+                                            "millis": []
+                                        },
+                                        {
+                                            "sub": [
+                                                "$_",
+                                                "$oscillation_start_ms"
+                                            ],
+                                            "to": "$cycle_ms"
+                                        },
+                                        {
+                                            "if": {
+                                                "gte": [
+                                                    "$cycle_ms",
+                                                    1000
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "millis": [],
+                                                        "to": "$oscillation_start_ms"
+                                                    },
+                                                    {
+                                                        "set": [
+                                                            "$cycle_ms",
+                                                            0
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "if": {
+                                                "lt": [
+                                                    "$cycle_ms",
+                                                    500
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "get_config": "pot_min_speed",
+                                                        "to": "$__t0"
+                                                    },
+                                                    {
+                                                        "get_config": "pot_max_speed",
+                                                        "to": "$__t1"
+                                                    },
+                                                    {
+                                                        "get_config": "pot_min_speed"
+                                                    },
+                                                    {
+                                                        "sub": [
+                                                            "$__t1",
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "mul": [
+                                                            "$cycle_ms",
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "div": [
+                                                            "$_",
+                                                            500
+                                                        ]
+                                                    },
+                                                    {
+                                                        "add": [
+                                                            "$__t0",
+                                                            "$_"
+                                                        ],
+                                                        "to": "$speed"
+                                                    }
+                                                ],
+                                                "else": [
+                                                    {
+                                                        "get_config": "pot_max_speed",
+                                                        "to": "$__t0"
+                                                    },
+                                                    {
+                                                        "sub": [
+                                                            "$cycle_ms",
+                                                            500
+                                                        ],
+                                                        "to": "$__t1"
+                                                    },
+                                                    {
+                                                        "get_config": "pot_max_speed",
+                                                        "to": "$__t2"
+                                                    },
+                                                    {
+                                                        "get_config": "pot_min_speed"
+                                                    },
+                                                    {
+                                                        "sub": [
+                                                            "$__t2",
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "mul": [
+                                                            "$__t1",
+                                                            "$_"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "div": [
+                                                            "$_",
+                                                            500
+                                                        ]
+                                                    },
+                                                    {
+                                                        "sub": [
+                                                            "$__t0",
+                                                            "$_"
+                                                        ],
+                                                        "to": "$speed"
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "set_motor_speed": "$speed"
+                            },
+                            {
+                                "get_config": "post_orgasm_seconds"
+                            },
+                            {
+                                "mul": [
+                                    "$_",
+                                    1000
+                                ],
+                                "to": "$held_ms"
+                            },
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$oscillation_entry_ms"
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$__t0",
+                                        "$held_ms"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set": [
+                                                "$state",
+                                                7
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            7
+                        ],
+                        "then": [
+                            {
+                                "get_motor_speed": [],
+                                "to": "$ramp_down_start_speed"
+                            },
+                            {
+                                "millis": [],
+                                "to": "$ramp_down_start_ms"
+                            },
+                            {
+                                "set": [
+                                    "$state",
+                                    4
+                                ]
+                            },
+                            {
+                                "set_led_color": [
+                                    255,
+                                    255,
+                                    0
+                                ]
+                            },
+                            {
+                                "notify": "Not Done Yet - Milking It All!"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [
+                            "$state",
+                            4
+                        ],
+                        "then": [
+                            {
+                                "millis": []
+                            },
+                            {
+                                "sub": [
+                                    "$_",
+                                    "$ramp_down_start_ms"
+                                ],
+                                "to": "$held_ms"
+                            },
+                            {
+                                "get_config": "ramp_down_seconds"
+                            },
+                            {
+                                "mul": [
+                                    "$_",
+                                    1000
+                                ],
+                                "to": "$__t0"
+                            },
+                            {
+                                "if": {
+                                    "gte": [
+                                        "$held_ms",
+                                        "$__t0"
+                                    ],
+                                    "then": [
+                                        {
+                                            "set_motor_speed": 0
+                                        },
+                                        {
+                                            "release_motor_control": []
+                                        },
+                                        {
+                                            "unlock_controls": []
+                                        },
+                                        {
+                                            "if": {
+                                                "gt": [
+                                                    "$original_arousal_threshold",
+                                                    0
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "set_arousal_threshold": "$original_arousal_threshold"
+                                                    },
+                                                    {
+                                                        "set": [
+                                                            "$original_arousal_threshold",
+                                                            0
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "set_system_config": [
+                                                "od_detection_armed",
+                                                "false"
+                                            ]
+                                        },
+                                        {
+                                            "set_led_color": [
+                                                0,
+                                                0,
+                                                255
+                                            ]
+                                        },
+                                        {
+                                            "notify": "Session Ended - Cum Back Soon!"
+                                        },
+                                        {
+                                            "set": [
+                                                "$state",
+                                                0
+                                            ]
+                                        }
+                                    ],
+                                    "else": [
+                                        {
+                                            "mul": [
+                                                "$ramp_down_start_speed",
+                                                "$held_ms"
+                                            ],
+                                            "to": "$__t0"
+                                        },
+                                        {
+                                            "get_config": "ramp_down_seconds"
+                                        },
+                                        {
+                                            "mul": [
+                                                "$_",
+                                                1000
+                                            ]
+                                        },
+                                        {
+                                            "div": [
+                                                "$__t0",
+                                                "$_"
+                                            ]
+                                        },
+                                        {
+                                            "sub": [
+                                                "$ramp_down_start_speed",
+                                                "$_"
+                                            ],
+                                            "to": "$speed"
+                                        },
+                                        {
+                                            "if": {
+                                                "lt": [
+                                                    "$speed",
+                                                    0
+                                                ],
+                                                "then": [
+                                                    {
+                                                        "set": [
+                                                            "$speed",
+                                                            0
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "set_motor_speed": "$speed"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}
