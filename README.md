@@ -33,6 +33,7 @@ Bluetooth device drivers (`@type "ble_driver"`).
 |--------|---------|-------|
 | Lovense Gush 2M | 1.0.0 | BLE driver for Lovense Gush 2 |
 | Lovense Max 2 | 0.1.0 | BLE driver for Lovense Max 2 |
+| Nobra Driver | 1.0.0 | BLE driver for Nobra control boxes |
 
 ## Features
 
