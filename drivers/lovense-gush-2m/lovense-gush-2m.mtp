@@ -1,0 +1,50 @@
+# Lovense Driver Plugin for EOM3K
+#
+# Generic BLE driver for single-motor Lovense vibrators (Lush, Lush 2, Hush,
+# Hush 2, Ambi, Domi). Device-specific drivers exist for Edge, Nora, and Max —
+# do not install this alongside one of those, or run two copies of this one;
+# plugin matching is first-come-first-served on the shared "LVS-" prefix.
+#
+# Public release author: M-T Fan THX-1138
+# License: MIT
+#
+# Maus-Tec Electronics is not affiliated with Lovense. This plugin is developed
+# independently and is not endorsed by Lovense. This plugin is provided "as is"
+# without any warranties.
+#
+defplugin LvsGush2m do
+  @display_name "Lovense Gush 2M"
+  @version      "1.0.0"
+  @sdk_version  "1.1.0"
+  @type         "ble_driver"
+  @description  "Lovense Gush 2 Motion BLE Driver"
+  @author       "M-T Fan THX-1138"
+  @license      "MIT"
+  @platforms    ["eom3k >= 2.0.2"]
+  @permissions  ["ble:write"]
+
+  match do
+    ble_name_prefix "LVS-"
+  end
+
+  config do
+    # Vibration Max Level
+    int max_level = 20, min: 1, max: 20
+  end
+
+  # Maps a 0-255 speed value to a 0-max_level motor command value.
+  fn map_speed = (int arg) -> round(arg * config.max_level / 255)
+
+  on :connect do
+    log "lovense: connected"
+    ble_write "Battery;"
+  end
+
+  on :disconnect do
+    log "lovense: disconnected"
+  end
+
+  on :speed_change with speed do
+    speed |> map_speed() |> to_string() |> concat("Vibrate:", $_, ";") |> ble_write()
+  end
+end
