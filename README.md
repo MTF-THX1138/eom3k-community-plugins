@@ -35,6 +35,9 @@ Bluetooth device drivers (`@type "ble_driver"`).
 | Lovense Max 2 | 0.1.0 | BLE driver for Lovense Max 2 |
 | Nobra Driver | 1.0.0 | BLE driver for Nobra control boxes |
 
+**Note on drivers:**  
+The Lovense Gush 2M, Lovense Max 2, and Nobra drivers are minor community modifications of the original Maus-Tec reference drivers. They are provided independently and are not affiliated with or endorsed by Maus-Tec Electronics or the device manufacturers.
+
 ## Features
 
 Session behavior and automation plugins (`@type "feature"`).
