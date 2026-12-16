@@ -1,0 +1,169 @@
+defplugin RandomEdgePermitPOTRoutine do
+  @display_name "Random Edge-Permit-POT Routine"
+  @version "0.2.0"
+  @sdk_version "1.1.0"
+  @type "feature"
+  @description "Randomized denial period followed by a permit phase and configurable POT oscillation and hold sequence."
+  @author "M-T Fan THX-1138"
+  @license "MIT"
+  @platforms ["EOM3K"]
+  @permissions ["motor:read", "motor:write", "arousal:read", "arousal:write", "ui:led", "ui:notify", "syscfg:write"]
+
+  config do
+    # Enable Routine
+    bool enabled = false
+    # Min Denial Time (mins)
+    int minimum_minutes = 25, min: 1, max: 180
+    # Max Added Denial Time (mins)
+    int maximum_additional_minutes = 25, min: 0, max: 180
+    # Final Arousal Threshold
+    int final_arousal_threshold = 600, min: 10, max: 2000
+    # Permit Speed
+    int permit_speed = 165, min: 1, max: 255
+    # POT Min Osc Speed
+    int pot_min_speed = 175, min: 1, max: 255
+    # POT Max Osc Speed
+    int pot_max_speed = 205, min: 1, max: 255
+    # POT Osc Duration (secs)
+    int post_orgasm_seconds = 15, min: 1, max: 300
+    # Final POT Hold Speed
+    int final_pot_hold_speed = 225, min: 1, max: 255
+    # Final POT Hold Duration (secs)
+    int final_hold_seconds = 15, min: 1, max: 300
+    # Ramp-Down Duration (secs)
+    int ramp_down_seconds = 12, min: 1, max: 300
+  end
+
+  globals do
+    int state = 0
+    int phase_start_ms = 0
+    int target_edging_ms = 0
+    int oscillation_start_ms = 0
+    int orgasm_start_ms = 0
+    int oscillation_entry_speed = 0
+    int oscillation_entry_ms = 0
+    int ramp_down_start_ms = 0
+    int ramp_down_start_speed = 0
+    int original_arousal_threshold = 0
+  end
+
+  on :mode_set with mode do
+    if mode == 0 do
+      $state = 0
+    end
+    if mode == 1 do
+      if config.enabled do
+        if $state == 0 do
+          $state = 1
+          $target_edging_ms = (config.minimum_minutes + random(0, config.maximum_additional_minutes)) * 60000
+          $phase_start_ms = millis()
+          $original_arousal_threshold = get_arousal_threshold()
+          set_system_config("od_detection_armed", "false")
+          notify("Session Started - Release Forbidden!")
+        end
+      end
+    end
+  end
+
+  on :orgasm_start do
+    if $state == 2 or $state == 6 do
+      $orgasm_start_ms = millis()
+      $oscillation_entry_speed = get_motor_speed()
+      $oscillation_entry_ms = millis()
+      $oscillation_start_ms = millis() + 500
+      $state = 5
+      set_led_color(255, 0, 0)
+      notify("Release Confirmed - Good Boy!")
+    end
+  end
+
+  on :tick do
+    int held_ms
+    int speed
+    int cycle_ms
+
+    if $state == 1 do
+      if (millis() - $phase_start_ms) >= $target_edging_ms do
+        $state = 2
+        $phase_start_ms = millis()
+        set_system_config("od_detection_armed", "true")
+        set_arousal_threshold(config.final_arousal_threshold)
+        request_motor_control()
+        set_motor_speed(0)
+        set_led_color(0, 255, 0)
+        notify("Release Granted - Gimme That Load!")
+      end
+    end
+
+    if $state == 2 do
+      held_ms = millis() - $phase_start_ms
+      if held_ms >= 3000 do
+        set_motor_speed(config.permit_speed)
+        $state = 6
+        notify("Release Imminent - Spray That Spunk!")
+      else
+        speed = (held_ms * config.permit_speed) / 3000
+        set_motor_speed(speed)
+      end
+    end
+
+    if $state == 5 do
+      if millis() < $oscillation_start_ms do
+        held_ms = millis() - $oscillation_entry_ms
+        speed = $oscillation_entry_speed + ((config.pot_min_speed - $oscillation_entry_speed) * held_ms) / 500
+      else
+        cycle_ms = millis() - $oscillation_start_ms
+        if cycle_ms >= 1000 do
+          $oscillation_start_ms = millis()
+          cycle_ms = 0
+        end
+        if cycle_ms < 500 do
+          speed = config.pot_min_speed + (cycle_ms * (config.pot_max_speed - config.pot_min_speed)) / 500
+        else
+          speed = config.pot_max_speed - ((cycle_ms - 500) * (config.pot_max_speed - config.pot_min_speed)) / 500
+        end
+      end
+      set_motor_speed(speed)
+      if (millis() - $orgasm_start_ms) >= config.post_orgasm_seconds * 1000 do
+        set_motor_speed(config.final_pot_hold_speed)
+        $phase_start_ms = millis()
+        $state = 3
+        set_led_color(255, 0, 0)
+        notify("OMG So Much Jizz - Emptying Those Balls!")
+      end
+    end
+
+    if $state == 3 do
+      held_ms = config.final_hold_seconds * 1000
+      if (millis() - $phase_start_ms) >= held_ms do
+        $ramp_down_start_ms = millis()
+        $ramp_down_start_speed = config.final_pot_hold_speed
+        $state = 4
+        set_led_color(255, 255, 0)
+        notify("We're Not Done Yet - Milking You Dry!")
+      end
+    end
+
+    if $state == 4 do
+      held_ms = millis() - $ramp_down_start_ms
+      if held_ms >= config.ramp_down_seconds * 1000 do
+        set_motor_speed(0)
+        release_motor_control()
+        if $original_arousal_threshold > 0 do
+          set_arousal_threshold($original_arousal_threshold)
+          $original_arousal_threshold = 0
+        end
+        set_system_config("od_detection_armed", "false")
+        set_led_color(0, 0, 0)
+        notify("Session Ended - Cum Back Soon!")
+        $state = 0
+      else
+        speed = $ramp_down_start_speed - (($ramp_down_start_speed * held_ms) / (config.ramp_down_seconds * 1000))
+        if speed < 0 do
+          speed = 0
+        end
+        set_motor_speed(speed)
+      end
+    end
+  end
+end
