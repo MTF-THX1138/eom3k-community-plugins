@@ -1,0 +1,182 @@
+{
+    "name": "random-deny-permit-ruin-pot-suite",
+    "display_name": "Random Deny-Permit-Ruin-POT Suite",
+    "version": "0.1.6",
+    "sdk_version": "1.1.0",
+    "type": "feature",
+    "description": "Four weighted outcomes with shared permit hold and timed completion.",
+    "author": "M-T Fan THX-1138",
+    "license": "MIT",
+    "platforms": [
+        "EOM3K"
+    ],
+    "permissions": [
+        "motor:read",
+        "motor:write",
+        "arousal:read",
+        "arousal:write",
+        "ui:led",
+        "ui:lock",
+        "ui:notify",
+        "syscfg:write"
+    ],
+    "config": {
+        "enabled": {
+            "type": "bool",
+            "default": false,
+            "label": "Enable Random DPRT Suite"
+        },
+        "weight_b": {
+            "type": "int",
+            "default": 0,
+            "label": "Deny Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_d": {
+            "type": "int",
+            "default": 0,
+            "label": "Permit Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_c": {
+            "type": "int",
+            "default": 0,
+            "label": "Ruin Weight",
+            "min": 0,
+            "max": 5
+        },
+        "weight_a": {
+            "type": "int",
+            "default": 1,
+            "label": "POT Weight",
+            "min": 0,
+            "max": 5
+        },
+        "minimum_minutes": {
+            "type": "int",
+            "default": 25,
+            "label": "Min Denial Time (mins)",
+            "min": 1,
+            "max": 180
+        },
+        "maximum_additional_minutes": {
+            "type": "int",
+            "default": 25,
+            "label": "Max Added Denial Time (mins)",
+            "min": 0,
+            "max": 180
+        },
+        "permit_speed": {
+            "type": "int",
+            "default": 165,
+            "label": "Motor Speed to Permit Release",
+            "min": 1,
+            "max": 255
+        },
+        "final_pot_hold_speed": {
+            "type": "int",
+            "default": 195,
+            "label": "Motor Speed for Permit Hold",
+            "min": 1,
+            "max": 255
+        },
+        "final_arousal_threshold": {
+            "type": "int",
+            "default": 600,
+            "label": "Set Final Arousal Threshold",
+            "min": 10,
+            "max": 2000
+        },
+        "pot_min_speed": {
+            "type": "int",
+            "default": 205,
+            "label": "Min Motor Speed for POT Oscillation",
+            "min": 1,
+            "max": 255
+        },
+        "pot_max_speed": {
+            "type": "int",
+            "default": 230,
+            "label": "Max Motor Speed for POT Oscillation",
+            "min": 1,
+            "max": 255
+        },
+        "post_orgasm_seconds": {
+            "type": "int",
+            "default": 18,
+            "label": "Duration of Final POT Oscillation (secs)",
+            "min": 1,
+            "max": 300
+        },
+        "ramp_down_seconds": {
+            "type": "int",
+            "default": 12,
+            "label": "Duration of Final Motor Ramp-Down (secs)",
+            "min": 1,
+            "max": 300
+        }
+    },
+    "variables": {
+        "state": 0,
+        "phase_start_ms": 0,
+        "target_edging_ms": 0,
+        "oscillation_start_ms": 0,
+        "oscillation_entry_speed": 0,
+        "oscillation_entry_ms": 0,
+        "ramp_down_start_ms": 0,
+        "ramp_down_start_speed": 0,
+        "selected_outcome": 0,
+        "original_arousal_threshold": 0
+    },
+    "events": {
+        "mode_set": {
+            "vars": ["__t0"],
+            "actions": [
+                {
+                    "if": {
+                        "eq": ["$mode", 0],
+                        "then": [
+                            {"set": ["$selected_outcome", 0]},
+                            {"set": ["$state", 0]}
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": ["$mode", 1],
+                        "then": [
+                            {"get_config": "enabled", "to": "$__t0"},
+                            {
+                                "if": {
+                                    "neq": ["$__t0", 0],
+                                    "then": [
+                                        {
+                                            "if": {
+                                                "eq": ["$state", 0],
+                                                "then": [
+                                                    {"set": ["$selected_outcome", 0]},
+                                                    {"set": ["$state", 1]},
+                                                    {"get_config": "minimum_minutes", "to": "$__t0"},
+                                                    {"get_config": "maximum_additional_minutes"},
+                                                    {"random": [0, "$_"]},
+                                                    {"add": ["$__t0", "$_"]},
+                                                    {"mul": ["$_", 60000], "to": "$target_edging_ms"},
+                                                    {"millis": [], "to": "$phase_start_ms"},
+                                                    {"get_arousal_threshold": [], "to": "$original_arousal_threshold"},
+                                                    {"set_system_config": ["od_detection_armed", "false"]},
+                                                    {"notify": "Fullness Rises, Finishing is Forbidden!"}
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}
