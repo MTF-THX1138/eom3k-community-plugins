@@ -1,0 +1,106 @@
+{
+    "name": "lvs-gush2m",
+    "display_name": "Lovense Gush 2M",
+    "version": "1.0.0",
+    "sdk_version": "1.1.0",
+    "type": "ble_driver",
+    "description": "Lovense Gush 2 Motion BLE Driver",
+    "author": "M-T Fan THX-1138",
+    "license": "MIT",
+    "platforms": [
+        "eom3k >= 2.0.2"
+    ],
+    "permissions": [
+        "ble:write"
+    ],
+    "match": {
+        "ble_name_prefix": "LVS-"
+    },
+    "config": {
+        "max_level": {
+            "type": "int",
+            "default": 20,
+            "label": "Vibration Max Level",
+            "min": 1,
+            "max": 20
+        }
+    },
+    "functions": {
+        "map_speed": {
+            "args": [
+                "arg"
+            ],
+            "actions": [
+                {
+                    "get_config": "max_level"
+                },
+                {
+                    "mul": [
+                        "$arg",
+                        "$_"
+                    ]
+                },
+                {
+                    "div": [
+                        "$_",
+                        255
+                    ]
+                },
+                {
+                    "round": "$_"
+                },
+                {
+                    "return": "$_"
+                }
+            ]
+        }
+    },
+    "events": {
+        "connect": {
+            "vars": [],
+            "actions": [
+                {
+                    "log": "lovense: connected"
+                },
+                {
+                    "ble_write": "Battery;"
+                }
+            ]
+        },
+        "disconnect": {
+            "vars": [],
+            "actions": [
+                {
+                    "log": "lovense: disconnected"
+                }
+            ]
+        },
+        "speed_change": {
+            "vars": [],
+            "actions": [
+                {
+                    "set": "$speed"
+                },
+                {
+                    "@map_speed": "$_"
+                },
+                {
+                    "to_string": "$_"
+                },
+                {
+                    "concat": [
+                        "Vibrate:",
+                        "$_",
+                        ";"
+                    ]
+                },
+                {
+                    "ble_write": "$_"
+                }
+            ],
+            "args": [
+                "speed"
+            ]
+        }
+    }
+}
