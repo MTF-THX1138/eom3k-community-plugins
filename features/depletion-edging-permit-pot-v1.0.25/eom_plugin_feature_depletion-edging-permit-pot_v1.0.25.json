@@ -1,0 +1,517 @@
+{
+    "name": "depletion-edging-permit-pot",
+    "display_name": "Depletion Edging POT",
+    "version": "1.0.25",
+    "sdk_version": "1.1.0",
+    "type": "feature",
+    "description": "Depletion edging with one threshold and a dedicated trip-speed floor.",
+    "author": "M-T Fan THX-1138",
+    "license": "MIT",
+    "repository": "https://example.com",
+    "platforms": [ "EOM3K" ],
+    "permissions": [
+        "motor:write",
+        "arousal:read",
+        "arousal:write",
+        "ui:notify",
+        "ui:led",
+        "syscfg:write"
+    ],
+    "config": {
+        "enabled": { "type": "bool", "default": false, "label": "Enable Routine" },
+        "min_denials": {
+            "type": "int",
+            "default": 18,
+            "label": "Min Denials",
+            "min": 1,
+            "max": 150
+        },
+        "max_added_denials": {
+            "type": "int",
+            "default": 12,
+            "label": "Max Added Denials",
+            "min": 0,
+            "max": 150
+        },
+        "threshold": {
+            "type": "int",
+            "default": 765,
+            "label": "Arousal Threshold",
+            "min": 10,
+            "max": 2000
+        },
+        "floor_pct": {
+            "type": "int",
+            "default": 13,
+            "label": "Floor Percent",
+            "min": 0,
+            "max": 100
+        },
+        "max_cut_pct": {
+            "type": "int",
+            "default": 87,
+            "label": "Max Cut Percent",
+            "min": 0,
+            "max": 100
+        },
+        "cooldown_delay_ms": {
+            "type": "int",
+            "default": 2500,
+            "label": "Cooldown Delay (ms)",
+            "min": 0,
+            "max": 10000
+        },
+        "cooldown_jitter_ms": {
+            "type": "int",
+            "default": 750,
+            "label": "Cooldown Jitter (ms)",
+            "min": 0,
+            "max": 3000
+        },
+        "ramp_s": {
+            "type": "int",
+            "default": 20,
+            "label": "Edging Ramp Time (secs)",
+            "min": 1,
+            "max": 40
+        },
+        "min_speed": {
+            "type": "int",
+            "default": 1,
+            "label": "Min Speed",
+            "min": 1,
+            "max": 255
+        },
+        "max_edging_speed": {
+            "type": "int",
+            "default": 200,
+            "label": "Max Edging Speed",
+            "min": 1,
+            "max": 255
+        },
+        "max_permit_speed": {
+            "type": "int",
+            "default": 230,
+            "label": "Max Permit Speed",
+            "min": 1,
+            "max": 255
+        },
+        "permit_blend_s": {
+            "type": "int",
+            "default": 3,
+            "label": "Permit Ramp Time (secs)",
+            "min": 1,
+            "max": 60
+        },
+        "post_detect_speed": {
+            "type": "int",
+            "default": 240,
+            "label": "Post-Detect Speed",
+            "min": 1,
+            "max": 255
+        },
+        "post_detect_seconds": {
+            "type": "int",
+            "default": 10,
+            "label": "Post-Detect Time (secs)",
+            "min": 1,
+            "max": 150
+        },
+        "final_pot_hold_speed": {
+            "type": "int",
+            "default": 250,
+            "label": "POT Hold Speed",
+            "min": 1,
+            "max": 255
+        },
+        "final_hold_seconds": {
+            "type": "int",
+            "default": 18,
+            "label": "Pot Hold Time (secs)",
+            "min": 1,
+            "max": 150
+        },
+        "ramp_down_seconds": {
+            "type": "int",
+            "default": 20,
+            "label": "Ramp-Down Time (secs)",
+            "min": 1,
+            "max": 150
+        }
+    },
+    "variables": {
+        "state": 0,
+        "denial_count": 0,
+        "target_denials": 0,
+        "phase_start_ms": 0,
+        "motor_claimed": 0,
+        "current_max": 200,
+        "orgasm_start_ms": 0,
+        "ramp_down_start_ms": 0,
+        "in_permit": 0,
+        "cooldown_ms": 0,
+        "permit_start_ms": 0,
+        "trip_speed": 0
+    },
+    "events": {
+        "mode_set": {
+            "vars": [ "__t0" ],
+            "actions": [
+                {
+                    "if": {
+                        "eq": [ "$mode", 1 ],
+                        "then": [
+                            { "get_config": "enabled", "to": "$__t0" },
+                            {
+                                "if": {
+                                    "neq": [ "$__t0", 0 ],
+                                    "then": [
+                                        {
+                                            "if": {
+                                                "eq": [ "$state", 0 ],
+                                                "then": [
+                                                    { "set": [ "$state", 1 ] },
+                                                    { "set": [ "$denial_count", 0 ] },
+                                                    { "set": [ "$in_permit", 0 ] },
+                                                    { "set": [ "$trip_speed", 0 ] },
+                                                    { "get_config": "min_denials", "to": "$__t0" },
+                                                    { "get_config": "max_added_denials" },
+                                                    { "random": [ 0, "$_" ] },
+                                                    { "add": [ "$__t0", "$_" ], "to": "$target_denials" },
+                                                    { "millis": [ ], "to": "$phase_start_ms" },
+                                                    { "get_config": "max_edging_speed", "to": "$current_max" },
+                                                    {
+                                                        "if": {
+                                                            "eq": [ "$motor_claimed", 0 ],
+                                                            "then": [ { "request_motor_control": [ ] }, { "set": [ "$motor_claimed", 1 ] } ]
+                                                        }
+                                                    },
+                                                    { "set_system_config": [ "od_detection_armed", "false" ] },
+                                                    { "set_led_color": [ 255, 180, 0 ] },
+                                                    { "notify": "Coaxing Your Load, Finishing is Forbidden!" }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [ "$mode", 0 ],
+                        "then": [
+                            {
+                                "if": {
+                                    "eq": [ "$motor_claimed", 1 ],
+                                    "then": [ { "release_motor_control": [ ] }, { "set": [ "$motor_claimed", 0 ] } ]
+                                }
+                            },
+                            { "set": [ "$state", 0 ] },
+                            { "set": [ "$denial_count", 0 ] },
+                            { "set": [ "$in_permit", 0 ] },
+                            { "set_system_config": [ "od_detection_armed", "false" ] },
+                            { "get_config": "threshold" },
+                            { "set_arousal_threshold": "$_" },
+                            { "set_led_color": [ 0, 0, 255 ] }
+                        ]
+                    }
+                }
+            ],
+            "args": [ "mode" ]
+        },
+        "orgasm_start": {
+            "vars": [ ],
+            "actions": [
+                {
+                    "if": {
+                        "eq": [ "$in_permit", 1 ],
+                        "then": [
+                            { "millis": [ ], "to": "$orgasm_start_ms" },
+                            { "set": [ "$state", 5 ] },
+                            { "set_led_color": [ 0, 255, 0 ] },
+                            { "notify": "That's A Good Boy, Spray That Spunk!" }
+                        ]
+                    }
+                }
+            ]
+        },
+        "tick": {
+            "vars": [
+                "arousal",
+                "elapsed",
+                "speed",
+                "base",
+                "ramp_ms",
+                "blend_ms",
+                "ratio",
+                "blend",
+                "floor_arousal",
+                "__t0",
+                "__t1"
+            ],
+            "actions": [
+                { "get_config": "enabled", "to": "$__t0" },
+                { "if": { "eq": [ "$__t0", false ], "then": [ { "return": 0 } ] } },
+                { "if": { "eq": [ "$motor_claimed", 0 ], "then": [ { "return": 0 } ] } },
+                { "get_config": "ramp_s" },
+                { "mul": [ "$_", 1000 ], "to": "$ramp_ms" },
+                {
+                    "if": {
+                        "eq": [ "$state", 1 ],
+                        "then": [
+                            { "millis": [ ] },
+                            { "sub": [ "$_", "$phase_start_ms" ], "to": "$elapsed" },
+                            {
+                                "if": {
+                                    "gte": [ "$elapsed", "$ramp_ms" ],
+                                    "then": [ { "set": [ "$base", "$current_max" ] } ],
+                                    "else": [
+                                        { "get_config": "min_speed", "to": "$__t0" },
+                                        { "get_config": "min_speed" },
+                                        { "sub": [ "$current_max", "$_" ] },
+                                        { "mul": [ "$_", "$elapsed" ] },
+                                        { "div": [ "$_", "$ramp_ms" ] },
+                                        { "add": [ "$__t0", "$_" ], "to": "$base" }
+                                    ]
+                                }
+                            },
+                            { "get_arousal": [ ], "to": "$arousal" },
+                            { "get_config": "threshold", "to": "$__t0" },
+                            { "get_config": "floor_pct" },
+                            { "mul": [ "$__t0", "$_" ] },
+                            { "div": [ "$_", 100 ], "to": "$floor_arousal" },
+                            {
+                                "if": {
+                                    "lte": [ "$arousal", "$floor_arousal" ],
+                                    "then": [ { "set": [ "$ratio", 0 ] } ],
+                                    "else": [
+                                        { "sub": [ "$arousal", "$floor_arousal" ] },
+                                        { "mul": [ "$_", 100 ], "to": "$__t0" },
+                                        { "get_config": "threshold" },
+                                        { "sub": [ "$_", "$floor_arousal" ] },
+                                        { "div": [ "$__t0", "$_" ], "to": "$ratio" },
+                                        {
+                                            "if": { "gt": [ "$ratio", 100 ], "then": [ { "set": [ "$ratio", 100 ] } ] }
+                                        }
+                                    ]
+                                }
+                            },
+                            { "get_config": "max_cut_pct" },
+                            { "mul": [ "$ratio", "$_" ] },
+                            { "div": [ "$_", 100 ], "to": "$ratio" },
+                            {
+                                "if": {
+                                    "eq": [ "$in_permit", 1 ],
+                                    "then": [
+                                        { "get_config": "permit_blend_s" },
+                                        { "mul": [ "$_", 1000 ], "to": "$ramp_ms" },
+                                        { "millis": [ ] },
+                                        { "sub": [ "$_", "$permit_start_ms" ], "to": "$elapsed" },
+                                        {
+                                            "if": {
+                                                "gte": [ "$elapsed", "$ramp_ms" ],
+                                                "then": [ { "set": [ "$speed", "$current_max" ] } ],
+                                                "else": [
+                                                    { "sub": [ "$current_max", "$trip_speed" ] },
+                                                    { "mul": [ "$_", "$elapsed" ] },
+                                                    { "div": [ "$_", "$ramp_ms" ] },
+                                                    { "add": [ "$trip_speed", "$_" ], "to": "$speed" }
+                                                ]
+                                            }
+                                        },
+                                        { "set_motor_speed": "$speed" }
+                                    ],
+                                    "else": [
+                                        { "mul": [ "$base", "$ratio" ] },
+                                        { "mul": [ "$_", 100 ] },
+                                        { "div": [ "$_", 10000 ] },
+                                        { "sub": [ "$base", "$_" ], "to": "$speed" },
+                                        { "get_config": "min_speed", "to": "$__t0" },
+                                        {
+                                            "if": {
+                                                "lt": [ "$speed", "$__t0" ],
+                                                "then": [ { "get_config": "min_speed", "to": "$speed" } ]
+                                            }
+                                        },
+                                        {
+                                            "if": {
+                                                "gt": [ "$speed", "$current_max" ],
+                                                "then": [ { "set": [ "$speed", "$current_max" ] } ]
+                                            }
+                                        },
+                                        { "get_config": "threshold", "to": "$__t0" },
+                                        {
+                                            "if": {
+                                                "gte": [ "$arousal", "$__t0" ],
+                                                "then": [
+                                                    {
+                                                        "if": {
+                                                            "gte": [ "$denial_count", "$target_denials" ],
+                                                            "then": [
+                                                                { "set": [ "$in_permit", 1 ] },
+                                                                { "millis": [ ], "to": "$permit_start_ms" },
+                                                                { "get_config": "max_permit_speed", "to": "$current_max" },
+                                                                { "set_system_config": [ "od_detection_armed", "true" ] },
+                                                                { "notify": "Pressure Has Peaked, Ecstasy is Imminent!" }
+                                                            ],
+                                                            "else": [
+                                                                { "set_motor_speed": 0 },
+                                                                { "set": [ "$state", 2 ] },
+                                                                { "millis": [ ], "to": "$phase_start_ms" },
+                                                                { "get_config": "cooldown_delay_ms", "to": "$__t0" },
+                                                                { "get_config": "cooldown_jitter_ms" },
+                                                                { "random": [ 0, "$_" ] },
+                                                                { "add": [ "$__t0", "$_" ], "to": "$cooldown_ms" },
+                                                                { "add": [ "$denial_count", 1 ], "to": "$denial_count" },
+                                                                { "set_led_color": [ 255, 0, 0 ] },
+                                                                { "to_string": "$denial_count" },
+                                                                { "concat": [ "Denial #", "$_" ] },
+                                                                { "concat": [ "$_", ", Stay Frustrated & Full!" ] },
+                                                                { "notify": "$_" }
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        {
+                                            "if": {
+                                                "eq": [ "$in_permit", 0 ],
+                                                "then": [
+                                                    {
+                                                        "if": {
+                                                            "eq": [ "$state", 1 ],
+                                                            "then": [
+                                                                { "set": [ "$trip_speed", "$speed" ] },
+                                                                { "set_motor_speed": "$speed" }
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [ "$state", 5 ],
+                        "then": [
+                            { "get_config": "post_detect_speed" },
+                            { "set_motor_speed": "$_" },
+                            { "millis": [ ] },
+                            { "sub": [ "$_", "$orgasm_start_ms" ], "to": "$__t0" },
+                            { "get_config": "post_detect_seconds" },
+                            { "mul": [ "$_", 1000 ], "to": "$__t1" },
+                            {
+                                "if": {
+                                    "gte": [ "$__t0", "$__t1" ],
+                                    "then": [
+                                        { "get_config": "final_pot_hold_speed" },
+                                        { "set_motor_speed": "$_" },
+                                        { "millis": [ ], "to": "$phase_start_ms" },
+                                        { "set": [ "$state", 3 ] },
+                                        { "set_led_color": [ 255, 0, 0 ] },
+                                        { "notify": "I Know You Have More, Empty Those Balls!" }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [ "$state", 2 ],
+                        "then": [
+                            { "millis": [ ] },
+                            { "sub": [ "$_", "$phase_start_ms" ], "to": "$elapsed" },
+                            { "get_arousal": [ ], "to": "$arousal" },
+                            { "get_config": "threshold", "to": "$__t0" },
+                            {
+                                "if": {
+                                    "gte": [ "$arousal", "$__t0" ],
+                                    "then": [ { "millis": [ ], "to": "$phase_start_ms" } ]
+                                }
+                            },
+                            {
+                                "if": {
+                                    "gte": [ "$elapsed", "$cooldown_ms" ],
+                                    "then": [
+                                        { "get_config": "max_edging_speed", "to": "$current_max" },
+                                        { "set": [ "$state", 1 ] },
+                                        { "millis": [ ], "to": "$phase_start_ms" },
+                                        { "set_led_color": [ 255, 180, 0 ] }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [ "$state", 3 ],
+                        "then": [
+                            { "millis": [ ] },
+                            { "sub": [ "$_", "$phase_start_ms" ], "to": "$__t0" },
+                            { "get_config": "final_hold_seconds" },
+                            { "mul": [ "$_", 1000 ], "to": "$__t1" },
+                            {
+                                "if": {
+                                    "gte": [ "$__t0", "$__t1" ],
+                                    "then": [
+                                        { "millis": [ ], "to": "$ramp_down_start_ms" },
+                                        { "set": [ "$state", 7 ] },
+                                        { "set_led_color": [ 255, 180, 0 ] },
+                                        { "notify": "I Want It All, Milking Every Last Drop!" }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "eq": [ "$state", 7 ],
+                        "then": [
+                            { "millis": [ ] },
+                            { "sub": [ "$_", "$ramp_down_start_ms" ], "to": "$elapsed" },
+                            { "get_config": "ramp_down_seconds" },
+                            { "mul": [ "$_", 1000 ], "to": "$__t0" },
+                            {
+                                "if": {
+                                    "gte": [ "$elapsed", "$__t0" ],
+                                    "then": [
+                                        { "set_motor_speed": 0 },
+                                        { "release_motor_control": [ ] },
+                                        { "set": [ "$motor_claimed", 0 ] },
+                                        { "set": [ "$state", 0 ] },
+                                        { "set_system_config": [ "od_detection_armed", "false" ] },
+                                        { "get_config": "threshold" },
+                                        { "set_arousal_threshold": "$_" },
+                                        { "set_led_color": [ 0, 0, 255 ] },
+                                        { "notify": "Cumpletely Drained Out, Bring More Soon?" }
+                                    ],
+                                    "else": [
+                                        { "get_config": "final_pot_hold_speed", "to": "$__t0" },
+                                        { "get_config": "final_pot_hold_speed" },
+                                        { "mul": [ "$_", "$elapsed" ], "to": "$__t1" },
+                                        { "get_config": "ramp_down_seconds" },
+                                        { "mul": [ "$_", 1000 ] },
+                                        { "div": [ "$__t1", "$_" ] },
+                                        { "sub": [ "$__t0", "$_" ], "to": "$speed" },
+                                        { "set_motor_speed": "$speed" }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    }
+}

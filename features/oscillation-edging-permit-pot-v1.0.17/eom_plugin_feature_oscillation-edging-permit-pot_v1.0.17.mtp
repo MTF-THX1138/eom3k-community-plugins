@@ -1,0 +1,260 @@
+# Self-Managed Edge + Permit Plugin v0.10.0
+# Edge phase: random denial count (min + added), 3 random oscillation pairs.
+# Permit phase: 4th oscillation pair, post-detect hold, final hold, ramp-down.
+# Absolute-scale threshold, seconds timing, deny during ramp.
+# Comment-label style matching prior plugins.
+
+defplugin OscillationEdgingPermitPot do
+  @display_name "Oscillating Edging POT"
+  @version      "1.0.17"
+  @sdk_version  "1.1.0"
+  @type         "feature"
+  @description  "Self-managed edging with random pairs then full permit path."
+  @author       "M-T Fan THX-1138"
+  @license      "MIT"
+  @repository   "https://example.com"
+  @platforms    ["EOM3K"]
+  @permissions  ["motor:write", "arousal:read", "arousal:write", "ui:notify", "ui:led", "syscfg:write"]
+
+  config do
+    # Enable Routine
+    bool enabled = false
+    # Min Denials
+    int min_denials = 35, min: 1, max: 150
+    # Max Added Denials
+    int max_added_denials = 25, min: 0, max: 150
+    # Edging Arousal Threshold
+    int threshold = 750, min: 10, max: 2000
+    # Cooldown Delay (ms)
+    int cooldown_delay_ms = 800, min: 0, max: 10000
+    # Cooldown Jitter (ms)
+    int cooldown_jitter_ms = 1200, min: 0, max: 10000
+    # Ramp-Up Time (secs)
+    int ramp_s = 5, min: 1, max: 40
+    # Edge 1 Min Speed
+    int edge1_min = 170, min: 1, max: 255
+    # Edge 1 Max Speed
+    int edge1_max = 205, min: 1, max: 255
+    # Edge 2 Min Speed
+    int edge2_min = 185, min: 1, max: 255
+    # Edge 2 Max Speed
+    int edge2_max = 220, min: 1, max: 255
+    # Edge 3 Min Speed
+    int edge3_min = 200, min: 1, max: 255
+    # Edge 3 Max Speed
+    int edge3_max = 235, min: 1, max: 255
+    # Permit Arousal Threshold
+    int final_arousal_threshold = 650, min: 10, max: 2000
+    # Permit Min Speed
+    int pot_min_speed = 215, min: 1, max: 255
+    # Permit Max Speed
+    int pot_max_speed = 245, min: 1, max: 255
+    # Post-Detect Hold Time (secs)
+    int post_detect_seconds = 18, min: 1, max: 150
+    # POT Hold Speed
+    int final_pot_hold_speed = 255, min: 1, max: 255
+    # Pot Hold Time (secs)
+    int final_hold_seconds = 12, min: 1, max: 150
+    # Ramp-Down Time (secs)
+    int ramp_down_seconds = 20, min: 1, max: 150
+  end
+
+  globals do
+    int state = 0
+    int denial_count = 0
+    int target_denials = 0
+    int phase_start_ms = 0
+    int motor_claimed = 0
+    int osc_min = 120
+    int osc_max = 200
+    int osc_start_ms = 0
+    int orgasm_start_ms = 0
+    int ramp_down_start_ms = 0
+    int in_permit = 0
+    int cooldown_ms = 0
+  end
+
+  on :mode_set with mode do
+    if mode == 1 do
+      if config.enabled do
+        if $state == 0 do
+          $state = 1
+          $denial_count = 0
+          $target_denials = config.min_denials + random(0, config.max_added_denials)
+          $phase_start_ms = millis()
+          $osc_min = config.edge1_min
+          $osc_max = config.edge1_max
+          if $motor_claimed == 0 do
+            request_motor_control()
+            $motor_claimed = 1
+          end
+          set_system_config("od_detection_armed", "false")
+          notify("Coaxing Your Load, Finishing is Forbidden!")
+        end
+      end
+    end
+
+    if mode == 0 do
+      if $motor_claimed == 1 do
+        release_motor_control()
+        $motor_claimed = 0
+      end
+      $state = 0
+      $denial_count = 0
+      $in_permit = 0
+      set_system_config("od_detection_armed", "false")
+    end
+  end
+
+  on :orgasm_start do
+    if $in_permit == 1 do
+      $orgasm_start_ms = millis()
+      set_motor_speed(config.pot_max_speed)
+      $state = 5
+      set_led_color(0, 255, 0)
+      notify("That's A Good Boy, Spray That Spunk!")
+    end
+  end
+
+  on :tick do
+    int arousal
+    int elapsed
+    int choice
+    int speed
+    int cycle_ms
+    int ramp_ms
+
+    if config.enabled == false do
+      return
+    end
+
+    if $motor_claimed == 0 do
+      return
+    end
+
+    ramp_ms = config.ramp_s * 1000
+
+    if $state == 1 do
+      elapsed = millis() - $phase_start_ms
+      if elapsed < ramp_ms do
+        speed = ($osc_min * elapsed) / ramp_ms
+        set_motor_speed(speed)
+      else
+        $state = 4
+        if $in_permit == 1 do
+          $state = 6
+        end
+        $osc_start_ms = millis()
+        set_motor_speed($osc_min)
+      end
+
+      arousal = get_arousal()
+      if $in_permit == 0 do
+        if arousal >= config.threshold do
+          set_motor_speed(0)
+          $state = 2
+          $phase_start_ms = millis()
+          $cooldown_ms = config.cooldown_delay_ms + random(0, config.cooldown_jitter_ms)
+          $denial_count = $denial_count + 1
+          notify("Denial #" <> to_string($denial_count) <> ", Stay Frustrated & Full!")
+        end
+      end
+    end
+
+    if $state == 2 do
+      elapsed = millis() - $phase_start_ms
+      arousal = get_arousal()
+      if arousal >= config.threshold do
+        $phase_start_ms = millis()
+      end
+      if elapsed >= $cooldown_ms do
+        choice = random(0, 3)
+        if choice == 0 do
+          $osc_min = config.edge1_min
+          $osc_max = config.edge1_max
+        end
+        if choice == 1 do
+          $osc_min = config.edge2_min
+          $osc_max = config.edge2_max
+        end
+        if choice == 2 do
+          $osc_min = config.edge3_min
+          $osc_max = config.edge3_max
+        end
+        if choice == 3 do
+          $osc_min = config.pot_min_speed
+          $osc_max = config.pot_max_speed
+        end
+        if $denial_count >= $target_denials do
+          $in_permit = 1
+          $osc_min = config.pot_min_speed
+          $osc_max = config.pot_max_speed
+          set_system_config("od_detection_armed", "true")
+          set_arousal_threshold(config.final_arousal_threshold)
+          set_led_color(255, 180, 0)
+          notify("Pressure Has Peaked, Ecstasy is Imminent!")
+        end
+        $state = 1
+        $phase_start_ms = millis()
+      end
+    end
+
+    if $state == 4 or $state == 6 do
+      cycle_ms = millis() - $osc_start_ms
+      if cycle_ms >= 1000 do
+        $osc_start_ms = millis()
+        cycle_ms = 0
+      end
+      if cycle_ms < 500 do
+        speed = $osc_min + (cycle_ms * ($osc_max - $osc_min)) / 500
+      else
+        speed = $osc_max - ((cycle_ms - 500) * ($osc_max - $osc_min)) / 500
+      end
+      set_motor_speed(speed)
+      if $state == 4 do
+        arousal = get_arousal()
+        if arousal >= config.threshold do
+          set_motor_speed(0)
+          $state = 2
+          $phase_start_ms = millis()
+          $cooldown_ms = config.cooldown_delay_ms + random(0, config.cooldown_jitter_ms)
+          $denial_count = $denial_count + 1
+          notify("Denial #" <> to_string($denial_count) <> ", Stay Frustrated & Full!")
+        end
+      end
+    end
+
+    if $state == 5 do
+      if (millis() - $orgasm_start_ms) >= config.post_detect_seconds * 1000 do
+        set_motor_speed(config.final_pot_hold_speed)
+        $phase_start_ms = millis()
+        $state = 3
+        set_led_color(0, 0, 255)
+        notify("I Know You Have More, Empty Those Balls!")
+      end
+    end
+
+    if $state == 3 do
+      if (millis() - $phase_start_ms) >= config.final_hold_seconds * 1000 do
+        $ramp_down_start_ms = millis()
+        $state = 7
+        notify("I Want It All, Milking Every Last Drop!")
+      end
+    end
+
+    if $state == 7 do
+      elapsed = millis() - $ramp_down_start_ms
+      if elapsed >= config.ramp_down_seconds * 1000 do
+        set_motor_speed(0)
+        release_motor_control()
+        $motor_claimed = 0
+        $state = 0
+        set_system_config("od_detection_armed", "false")
+        notify("Cumpletely Drained Out, Bring More Soon?")
+      else
+        speed = config.final_pot_hold_speed - ((config.final_pot_hold_speed * elapsed) / (config.ramp_down_seconds * 1000))
+        set_motor_speed(speed)
+      end
+    end
+  end
+end
