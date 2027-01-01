@@ -9,6 +9,8 @@ These plugins are not affiliated with or endorsed by Maus-Tec.
 
 Installable packages are available only from the **Releases** page. The JSON files in this repository are pretty-printed for easy browsing in the browser. Do not copy them directly to the device; use the minified `plugin.json` from the release ZIP.
 
+Note: all plugins are coded at or very near the capacity of the EoM 3K to run them, no additional elements can be added without dropping existing functions.
+
 ## Features
 
 | Plugin | Version | Editions | Description |
